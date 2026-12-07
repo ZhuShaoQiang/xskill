@@ -5,7 +5,7 @@ import numpy as np
 
 
 def main():
-    num_process = 10
+    num_process = 1
     interval = int(610 / num_process)
     index = np.arange(0, 610, interval)
     for embodiment in ['robot', 'human']:
@@ -17,7 +17,7 @@ def main():
             procs.append(
                 subprocess.Popen([  # pylint: disable=consider-using-with
                     "python3",
-                    "create_kitchen_dataset.py",
+                    "external/xskill/scripts/create_kitchen_dataset.py",
                     f"start_eps={start_eps}",
                     f"end_eps={end_eps}",
                     f"embodiment={embodiment}",

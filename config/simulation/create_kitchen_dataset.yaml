@@ -1,11 +1,11 @@
 hydra:
   output_subdir: null
   
-base_dev_dir: null
+base_dev_dir: '/mnt/data_part2/doctor/writting/TransferBasedOnNewT'
 
-dataset_dir: '${base_dev_dir}/xskill/datasets/kitchen/kitchen_demos_multitask'
+dataset_dir: '${base_dev_dir}/datasets/xskill/kitchen/kitchen_demos_multitask'
 start_eps: 600
 end_eps: 604
 res: 384
 embodiment: 'robot'
-save_dir: '${base_dev_dir}/xskill/datasets/kitchen_dataset/${embodiment}'
+save_dir: '${base_dev_dir}/datasets/xskill/kitchen_dataset/${embodiment}'
