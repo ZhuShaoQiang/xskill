@@ -23,10 +23,10 @@ robot_dataset:
   _target_: xskill.dataset.dataset.EpisodeTrajDataset
   _allowed_dirs: [
     # '${base_dev_dir}/xskill/datasets/kitchen_dataset/robot',
-    '/home/zsq/datasets/xskill/kitchen_dataset/robot',
+    '${base_dev_dir}/datasets/xskill/kitchen_dataset/robot',
   ]
   # vid_mask: '${base_dev_dir}/xskill/datasets/kitchen_dataset/train_mask.json'
-  vid_mask: '/home/zsq/datasets/xskill/kitchen_dataset/train_mask.json'
+  vid_mask: '${base_dev_dir}/datasets/xskill/kitchen_dataset/train_mask.json'
   frame_sampler:
     _target_: xskill.dataset.frame_samplers.UniformDownSampleSampler
     offset: 0
@@ -40,7 +40,7 @@ human_dataset:
   _target_: xskill.dataset.dataset.EpisodeTrajDataset
   _allowed_dirs: [
     # '${base_dev_dir}/xskill/datasets/kitchen_dataset/human',
-    '/home/zsq/datasets/xskill/kitchen_dataset/human',
+    '${base_dev_dir}/datasets/xskill/kitchen_dataset/human',
   ]
   vid_mask: ${robot_dataset.vid_mask}
   frame_sampler:
@@ -54,8 +54,6 @@ human_dataset:
 
 
 augmentations: ['random_crop_112_112','color_jitter','grayscale','gaussian_blur','normalize']
-
-
 
 Trainer:
   accelerator: "gpu"
