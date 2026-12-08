@@ -34,14 +34,16 @@ def pretrain(cfg: DictConfig):
 
     steps_per_epoch = len(dataloader)
 
+    print("[DEBUG] Before model initialization", flush=True)
     model = hydra.utils.instantiate(
         cfg.Model,
         steps_per_epoch=steps_per_epoch,
         pretrain_pipeline=pretrain_pipeline,
     )
+    print("[DEBUG] After model initialization", flush=True)
 
     print("dataset len: ", len(combine_dataset))
-    print(combine_dataset[1][0].im_q.shape)
+    # print(combine_dataset[1][0].im_q.shape)
 
     checkpoint_callback = ModelCheckpoint(
         every_n_epochs=cfg.callback.every_n_epoch,
@@ -51,9 +53,11 @@ def pretrain(cfg: DictConfig):
     )
 
     # Set up logger
-    wandb.init(project="kitchen_prototype_learning")
+    wandb.init(project="kitchen_prototype_learning", mode="offline")
     # wandb_logger = WandbLogger(project="visual_skill_prior")
     wandb.config.update(OmegaConf.to_container(cfg))
+
+    print("[DEBUG] before pl.Trainer", flush=True)
     trainer = pl.Trainer(
         # logger=wandb_logger,
         callbacks=[checkpoint_callback],
@@ -62,8 +66,11 @@ def pretrain(cfg: DictConfig):
         deterministic=True,
         **cfg.Trainer,
     )
+    print("[DEBUG] after pl.Trainer", flush=True)
 
+    print("[DEBUG] before trainer.fit", flush=True)
     trainer.fit(model=model, train_dataloaders=dataloader)
+    print("[DEBUG] after trainer.fit", flush=True)
 
 
 if __name__ == "__main__":

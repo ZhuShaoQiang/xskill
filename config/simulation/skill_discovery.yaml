@@ -1,24 +1,32 @@
-base_dev_dir: null
+# 这个地方填写一个根目录
+base_dev_dir: '/mnt/data_part2/doctor/writting/TransferBasedOnNewT'
 
+# 输出目录
 hydra:
   run:
     dir: '${base_dev_dir}/xskill/experiment/pretrain/${now:%Y-%m-%d_%H-%M-%S}'
 
 seed: 45
-batch_size: 28
-num_workers: 14
-pin_memory: False
+# batch_size: 28
+batch_size: 14
+# num_workers: 14
+num_workers: 4
+pin_memory: True
+# pin_memory: False
 persistent_workers: True
 drop_last: True
 
 resize_shape: [124,124]
-max_get_threads: 24
+# max_get_threads: 24
+max_get_threads: 2  # 总量是 num_workers * max_get_threads
 robot_dataset:
   _target_: xskill.dataset.dataset.EpisodeTrajDataset
   _allowed_dirs: [
-    '${base_dev_dir}/xskill/datasets/kitchen_dataset/robot',
+    # '${base_dev_dir}/xskill/datasets/kitchen_dataset/robot',
+    '/home/zsq/datasets/xskill/kitchen_dataset/robot',
   ]
-  vid_mask: '${base_dev_dir}/xskill/datasets/kitchen_dataset/train_mask.json'
+  # vid_mask: '${base_dev_dir}/xskill/datasets/kitchen_dataset/train_mask.json'
+  vid_mask: '/home/zsq/datasets/xskill/kitchen_dataset/train_mask.json'
   frame_sampler:
     _target_: xskill.dataset.frame_samplers.UniformDownSampleSampler
     offset: 0
@@ -31,7 +39,8 @@ robot_dataset:
 human_dataset:
   _target_: xskill.dataset.dataset.EpisodeTrajDataset
   _allowed_dirs: [
-    '${base_dev_dir}/xskill/datasets/kitchen_dataset/human',
+    # '${base_dev_dir}/xskill/datasets/kitchen_dataset/human',
+    '/home/zsq/datasets/xskill/kitchen_dataset/human',
   ]
   vid_mask: ${robot_dataset.vid_mask}
   frame_sampler:
@@ -52,8 +61,9 @@ Trainer:
   accelerator: "gpu"
   devices: [0]
   max_epochs: 81
-  enable_progress_bar: False
-  log_every_n_steps: 100
+  enable_progress_bar: True
+  log_every_n_steps: 10
+  # log_every_n_steps: 100
 
 n_layer: 8
 
