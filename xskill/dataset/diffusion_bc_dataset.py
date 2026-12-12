@@ -22,6 +22,9 @@ def create_sample_indices(
     pad_before: int = 0,
     pad_after: int = 0,
 ):
+    """
+    生成滑动窗口的索引
+    """
     indices = list()
     for i in range(len(episode_ends)):
         start_idx = 0
@@ -56,6 +59,9 @@ def sample_sequence(
     sample_start_idx,
     sample_end_idx,
 ):
+    """
+    根据滑动窗口的索引，提取实际的数据
+    """
     result = dict()
     for key, input_arr in train_data.items():
         sample = input_arr[buffer_start_idx:buffer_end_idx]
@@ -265,7 +271,7 @@ class KitchenBCDataset(torch.utils.data.Dataset):
             snap_idx.sort()
             snap = proto_data[snap_idx]
             snap = snap.flatten()
-            snap = np.tile(snap, (eps_len, 1))  # (T,snap_frams*model_dim)
+            # snap = np.tile(snap, (eps_len, 1))  # (T,snap_frams*model_dim)
             return proto_data, snap
 
         return proto_data
@@ -300,6 +306,49 @@ class KitchenBCDataset(torch.utils.data.Dataset):
         return images_tensor
 
     def load_data(self, train_data):
+        vid = list(self._dir_tree.values())[0]
+        # 保存每个 Episode 的路径
+        self._episode_dirs = []
+        # 保存每个 Episode 的图片文件名
+        self._image_filenames = []
+        # 保存每个 Episode 的 proto_snap
+        self._proto_snaps = []
+        print("Loading numeric data (images lazy loading)")
+        for j, v in tqdm(
+            enumerate(vid),
+            desc="Loading data",
+            disable=not self.verbose
+        ):
+            v = str(v)
+            self._episode_dirs.append(v)
+            # 只记录图片文件名，不读取图片
+            if self.obs_image_based:
+                filenames = sorted(
+                    [
+                        f for f in os.listdir(Path(v))
+                        if f.endswith(".png")
+                    ],
+                    key=lambda x: int(os.path.splitext(x)[0])
+                )
+                self._image_filenames.append(filenames)
+            # 加载状态
+            train_data["obs"].append(
+                self.load_state_and_to_tensor(v)
+            )
+            # 加载 Prototype
+            if self.prototype_snap:
+                proto_data, proto_snap = self.load_proto_and_to_tensor(v)
+                # 每个 Episode 仅保存一份
+                self._proto_snaps.append(proto_snap)
+            else:
+                proto_data = self.load_proto_and_to_tensor(v)
+            train_data["protos"].append(proto_data)
+            # 加载动作
+            train_data["actions"].append(
+                self.load_action_and_to_tensor(v)
+            )
+
+    def old_load_data(self, train_data):
         # HACK. Fix later
         vid = list(self._dir_tree.values())[0]
         print("loading data")
@@ -322,7 +371,129 @@ class KitchenBCDataset(torch.utils.data.Dataset):
         # all possible segments of the dataset
         return len(self.indices)
 
+    def load_image_sequence(
+        self,
+        episode_idx,
+        episode_start_idx,
+        buffer_start_idx,
+        buffer_end_idx,
+        sample_start_idx,
+        sample_end_idx
+    ):
+
+        local_start = int(buffer_start_idx - episode_start_idx)
+        local_end = int(buffer_end_idx - episode_start_idx)
+
+        filenames = self._image_filenames[episode_idx]
+        vid = self._episode_dirs[episode_idx]
+
+        images = []
+
+        # 只读取 obs_horizon 张图片
+        for t in range(self.obs_horizon):
+
+            # 对应 sample_sequence 的前置 padding
+            if t < sample_start_idx:
+                frame_idx = local_start
+
+            # 正常数据
+            elif t < sample_end_idx:
+                frame_idx = local_start + (t - sample_start_idx)
+
+            # 对应 sample_sequence 的后置 padding
+            else:
+                frame_idx = local_end - 1
+
+            with Image.open(
+                os.path.join(vid, filenames[frame_idx])
+            ) as img:
+
+                img_arr = np.asarray(img.convert("RGB"))
+
+            if self.resize_shape is not None:
+                img_arr = cv2.resize(
+                    img_arr,
+                    tuple(self.resize_shape)
+                )
+
+            images.append(img_arr)
+
+        images_arr = np.stack(images).astype(np.float32)
+
+        # (T,H,W,C) -> (T,C,H,W)
+        images_tensor = np.transpose(
+            images_arr, (0, 3, 1, 2)
+        ) / 255.0
+
+        return images_tensor
+
     def __getitem__(self, idx):
+
+        (
+            buffer_start_idx,
+            buffer_end_idx,
+            sample_start_idx,
+            sample_end_idx,
+        ) = self.indices[idx]
+
+        # 根据全局索引找到所属 Episode
+        episode_idx = int(
+            np.searchsorted(
+                self.episode_ends,
+                buffer_start_idx,
+                side="right"
+            )
+        )
+
+        episode_start_idx = (
+            int(self.episode_ends[episode_idx - 1])
+            if episode_idx > 0 else 0
+        )
+
+        # 原来的数值数据采样逻辑不变
+        nsample = sample_sequence(
+            train_data=self.normalized_train_data,
+            sequence_length=self.pred_horizon,
+            buffer_start_idx=buffer_start_idx,
+            buffer_end_idx=buffer_end_idx,
+            sample_start_idx=sample_start_idx,
+            sample_end_idx=sample_end_idx,
+        )
+
+        # 保留 obs_horizon
+        nsample["obs"] = nsample["obs"][:self.obs_horizon, :]
+
+        if self.prototype_snap:
+
+            nsample["protos"] = nsample["protos"][:self.obs_horizon, :]
+            nsample["protos"] = nsample["protos"][-1:, :]
+
+            # 直接取当前 Episode 的快照
+            # shape: (1, snap_frames * proto_dim)
+            nsample["proto_snap"] = self._proto_snaps[episode_idx][None, :]
+
+        else:
+
+            nsample["protos"] = nsample["protos"][:self.obs_horizon, :]
+            nsample["protos"] = nsample["protos"][-self.proto_horizon:, :]
+
+        # 按需加载图片
+        if self.obs_image_based:
+
+            nsample["images"] = self.load_image_sequence(
+                episode_idx=episode_idx,
+                episode_start_idx=episode_start_idx,
+                buffer_start_idx=buffer_start_idx,
+                buffer_end_idx=buffer_end_idx,
+                sample_start_idx=sample_start_idx,
+                sample_end_idx=sample_end_idx,
+            )
+
+            nsample["obs"] = nsample["obs"][:, :9]
+
+        return nsample
+
+    def old__getitem__(self, idx):
         # get the start/end indices for this datapoint
         (
             buffer_start_idx,
@@ -349,7 +520,8 @@ class KitchenBCDataset(torch.utils.data.Dataset):
             # most recent prototype
             nsample["protos"] = nsample["protos"][-1:, :]
             # duplicate. only take one
-            nsample["proto_snap"] = nsample["proto_snap"][-1:, :]
+            # nsample["proto_snap"] = nsample["proto_snap"][-1:, :]
+            nsample["proto_snap"] = nsample["proto_snap"][None, :]  # 因为这次没有重复了。所以只需要这个就行了
         else:
             nsample["protos"] = nsample["protos"][: self.obs_horizon, :]
             nsample["protos"] = nsample["protos"][-self.proto_horizon :, :]

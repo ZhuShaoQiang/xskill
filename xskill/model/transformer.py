@@ -114,20 +114,28 @@ class TorchTransformerProtoPredictor(nn.Module):
         self.decoder.weight.data.uniform_(-initrange, initrange)
 
     def forward(self, x, proto_snap):
+        """
+        这里有三个容易产生误解的地方：
+        第一，这不是 Transformer Decoder，也不是显式的 Cross-Attention 网络，而是将观测 token 和技能 token 拼接后进行 Self-Attention。
+        第二，它不是从100个技能中直接选择一个技能。最后的 Linear 层(Linear)输出的是新的256维连续向量。
+        第三，它没有显式维护一个任务进度索引，也没有约束下一次预测必须对应参考序列中更靠后的位置。任务顺序主要通过位置编码、参考序列和训练数据隐式学习。
+        如果你后续要研究技能对齐、技能检索、任务进度估计或者技能组合，这个模块是重点修改位置。
+        """
         batch, _, _ = proto_snap.shape
-        if self.use_encoder:
+        if self.use_encoder:  # 先把观察映射到256的维度
             x = self.encoder(x)  #(B,query_dim)
             x = x.unsqueeze(1)  #(B,1,query_dim)
 
-        x = torch.cat([x, proto_snap], dim=1)  #(B,1+T,query_dim)
+        x = torch.cat([x, proto_snap], dim=1)  #(B,1+T,query_dim)  # 与100个技能拼接
         x = x * math.sqrt(self.d_model)
 
         if self.pos_encoder is not None:
             x = x + self.pos_encoder(x)
 
         output = self.transformer_encoder(x)
-        output = output[:, 0]
-        output = self.decoder(output)
+        output = output[:, 0]  # 输入transformer，取第一个输出
+        # 注意，他并不是从snap里面选，而是自己生成一个
+        output = self.decoder(output)  # 解码到预测的技能
         return output
 
 

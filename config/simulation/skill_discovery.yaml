@@ -1,5 +1,5 @@
 # 这个地方填写一个根目录
-base_dev_dir: '/mnt/data_part2/doctor/writting/TransferBasedOnNewT'
+base_dev_dir: '/home/zhushaoqiang/run/TransferBasedOnNewT'
 
 # 输出目录
 hydra:
@@ -10,7 +10,7 @@ seed: 45
 # batch_size: 28
 batch_size: 14
 # num_workers: 14
-num_workers: 4
+num_workers: 6
 pin_memory: True
 # pin_memory: False
 persistent_workers: True
